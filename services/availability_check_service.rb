@@ -124,9 +124,9 @@ class AvailabilityCheckService
   # Returns the per-watch +telegram_chat_id+ from config if set, otherwise falls back
   # to the default chat ID from the environment.
   #
-  # @return [Hash, nil]
+  # @return [Hash]
   def chat_params
-    return nil unless @params['telegram_chat_id']
+    return {} unless @params['telegram_chat_id']
 
     { chat_id: @params['telegram_chat_id'] }
   end
