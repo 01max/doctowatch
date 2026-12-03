@@ -81,6 +81,52 @@ RSpec.describe AvailabilityCheckService do
         end
       end
 
+      context 'when routing notifications to Telegram' do
+        let(:api_url) { 'https://api.telegram.org/bottest_token/sendMessage' }
+        let(:telegram_env) { { 'TELEGRAM_BOT_TOKEN' => 'test_token', 'TELEGRAM_DEFAULT_CHAT_ID' => '123456' } }
+
+        before do
+          stub_const('ENV', ENV.to_h.except('TELEGRAM_DEFAULT_CHAT_ID').merge(telegram_env))
+          allow(Telegram::ChatService).to receive(:new).and_call_original
+          stub_request(:post, api_url).to_return(status: 200, body: '{"ok":true}')
+        end
+
+        it 'sends to the configured default chat when the watch omits its chat ID' do
+          service.call
+
+          expect(WebMock).to have_requested(:post, api_url).with(body: hash_including('chat_id' => '123456')).once
+        end
+
+        context 'with a per-watch chat ID' do
+          let(:params) { super().merge('telegram_chat_id' => '999') }
+
+          it 'sends to the watch chat instead of the configured default' do
+            service.call
+
+            expect(WebMock).to have_requested(:post, api_url).with(body: hash_including('chat_id' => '999')).once
+          end
+        end
+
+        context 'without a configured default chat' do
+          let(:telegram_env) { super().except('TELEGRAM_DEFAULT_CHAT_ID') }
+
+          it 'raises a missing configuration error without sending when the watch omits its chat ID' do
+            expect { service.call }.to raise_error(KeyError, /TELEGRAM_DEFAULT_CHAT_ID/)
+            expect(WebMock).not_to have_requested(:post, api_url)
+          end
+
+          context 'with a per-watch chat ID' do
+            let(:params) { super().merge('telegram_chat_id' => '999') }
+
+            it 'still sends to the watch chat' do
+              service.call
+
+              expect(WebMock).to have_requested(:post, api_url).with(body: hash_including('chat_id' => '999')).once
+            end
+          end
+        end
+      end
+
       context 'when slots are unchanged from previous run' do
         let(:previous_slots) { ['2026-04-10 09:00', '2026-04-10 10:00'] }
 
